@@ -45,6 +45,7 @@ import { LeadsBackLink } from "@/components/leads/leads-list-return";
 import { EnrichLeadButton } from "@/components/leads/enrich-lead-button";
 import { GreenScoutEmailTemplates } from "@/components/leads/greenscout-email-templates";
 import { ExistingSolarButton } from "@/components/leads/existing-solar-button";
+import { WerkstattAuftrag } from "@/components/leads/werkstatt-auftrag";
 
 const CATEGORY_LABELS: Record<string, string> = {
   logistics: "Logistik",
@@ -566,6 +567,21 @@ export default async function LeadDetailPage({
                 </CardContent>
               </Card>
             )}
+            <WerkstattAuftrag
+              leadId={lead.id}
+              google={
+                solarData
+                  ? {
+                      module: solarData.max_array_panels_count ?? null,
+                      kwp:
+                        solarData.max_array_panels_count != null
+                          ? (solarData.max_array_panels_count * (solarData.panel_capacity_watts ?? 400)) / 1000
+                          : null,
+                      ertrag_kwh: solarData.annual_energy_kwh ?? null,
+                    }
+                  : null
+              }
+            />
           </TabsContent>
 
           {/* Tab: Kontakte (Apollo.io) */}

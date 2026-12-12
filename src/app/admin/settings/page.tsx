@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/select";
 import { useToast } from "@/components/ui/use-toast";
 import type { ScoringWeights } from "@/types/database";
+import { WerkstattSchluesselCard } from "@/components/admin/werkstatt-schluessel-card";
 
 const DEFAULT_WEIGHTS: ScoringWeights = {
   business: 25,
@@ -1407,6 +1408,8 @@ export default function AdminSettingsPage() {
           </p>
         </CardContent>
       </Card>
+
+      <WerkstattSchluesselCard />
     </div>
   );
 }
