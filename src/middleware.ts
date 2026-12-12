@@ -52,12 +52,19 @@ export async function middleware(request: NextRequest) {
     hasCronSecretHeader &&
     request.nextUrl.pathname.startsWith("/api/admin/tools/mastr-backfill");
 
+  // Solarwerkstatt (GreenScout-Dorf) authentifiziert sich mit x-werkstatt-key;
+  // der Route-Handler prüft den Schlüssel gegen die gespeicherten Hashes.
+  const isWerkstattRoute =
+    !!request.headers.get("x-werkstatt-key") &&
+    request.nextUrl.pathname.startsWith("/api/werkstatt/");
+
   // Protect dashboard and admin routes
   if (
     !user &&
     !isAuthPage &&
     !isCronRoute &&
     !isCronSecretedAdminTool &&
+    !isWerkstattRoute &&
     request.nextUrl.pathname !== "/"
   ) {
     const url = request.nextUrl.clone();
