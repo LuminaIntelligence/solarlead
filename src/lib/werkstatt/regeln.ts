@@ -136,3 +136,101 @@ export function nameGueltig(name: unknown): name is string {
 export function auftragsNummer(nr: number): string {
   return "SL-" + String(nr).padStart(4, "0");
 }
+
+// ── Was an die Werkstatt geht ────────────────────────────────────────────────
+
+export const MAX_KONTAKTE = 3;
+
+/** Rang der Kontakte: Geschäftsführung zuerst. Kleiner = wichtiger. */
+const SENIORITY_RANG: Record<string, number> = {
+  owner: 0, founder: 0, c_suite: 1, partner: 2, vp: 3, head: 4, director: 4, manager: 5, senior: 6, entry: 7, intern: 8,
+};
+const CHEF_TITEL = /(gesch(ä|ae)ftsf(ü|ue)hr|inhaber|eigent(ü|ue)mer|ceo|vorstand|managing director|owner|founder|gr(ü|ue)nder)/i;
+
+export interface KontaktRoh {
+  name?: string | null;
+  title?: string | null;
+  seniority?: string | null;
+  is_primary?: boolean | null;
+}
+export interface KontaktWerkstatt {
+  name: string;
+  rolle: string | null;
+}
+
+const kurz = (v: unknown, n: number): string =>
+  typeof v === "string" ? v.replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, n) : "";
+
+/**
+ * Höchstens drei Kontakte, nur Name und Rolle (nie E-Mail, Telefon, LinkedIn).
+ * Reihenfolge: als Hauptkontakt markiert, dann Geschäftsführung, dann nach Seniorität.
+ */
+export function kontakteAuswaehlen(roh: KontaktRoh[] | null | undefined): KontaktWerkstatt[] {
+  const rang = (k: KontaktRoh) =>
+    (k.is_primary ? 0 : 100) +
+    (CHEF_TITEL.test(k.title ?? "") ? 0 : 10) +
+    (SENIORITY_RANG[String(k.seniority ?? "").toLowerCase()] ?? 9);
+  const gesehen = new Set<string>();
+  return (roh ?? [])
+    .map((k, i) => ({ k, i, name: kurz(k.name, 80) }))
+    .filter((x) => x.name.length >= 2)
+    .sort((a, b) => rang(a.k) - rang(b.k) || a.i - b.i)
+    .filter((x) => {
+      const s = x.name.toLowerCase();
+      if (gesehen.has(s)) return false;
+      gesehen.add(s);
+      return true;
+    })
+    .slice(0, MAX_KONTAKTE)
+    .map((x) => ({ name: x.name, rolle: kurz(x.k.title, 80) || null }));
+}
+
+/** Website ohne Protokoll und Pfad, nur der Rechnername; sonst null. */
+export function websiteKurz(v: unknown): string | null {
+  const s = kurz(v, 200);
+  if (!s) return null;
+  try {
+    const u = new URL(/^https?:\/\//i.test(s) ? s : "https://" + s);
+    const h = u.hostname.replace(/^www\./, "").toLowerCase();
+    return /^[a-z0-9.-]+\.[a-z]{2,}$/.test(h) ? h : null;
+  } catch {
+    return null;
+  }
+}
+
+export interface AuftragRoh { id: string; nr: number; lead_id: string; art: string; status: string; angefordert_am: string; verbrauch_kwh_jahr: number | null; strompreis_ct: number | null }
+export interface LeadRoh {
+  company_name?: string | null; website?: string | null; address?: string | null; postal_code?: string | null; city?: string | null;
+  country?: string | null; latitude?: number | null; longitude?: number | null; category?: string | null; employee_count?: number | null;
+}
+export interface GoogleRoh {
+  max_array_panels_count?: number | null; max_array_area_m2?: number | null; annual_energy_kwh?: number | null;
+  sunshine_hours?: number | null; panel_capacity_watts?: number | null;
+}
+
+/** Ein Auftrag so, wie die Werkstatt ihn bekommt. */
+export function auftragFuerWerkstatt(a: AuftragRoh, l: LeadRoh, g: GoogleRoh | null | undefined, kontakte: KontaktRoh[] | null | undefined) {
+  return {
+    id: a.id,
+    nummer: auftragsNummer(a.nr),
+    art: a.art,
+    status: a.status,
+    angefordert_am: a.angefordert_am,
+    firma: kurz(l.company_name, 120) || null,
+    website: websiteKurz(l.website),
+    kontakte: kontakteAuswaehlen(kontakte),
+    ort: { adresse: l.address, plz: l.postal_code, stadt: l.city, land: l.country, lat: l.latitude, lon: l.longitude },
+    branche: l.category,
+    mitarbeitende: l.employee_count ?? null,
+    eigene_werte: { verbrauch_kwh_jahr: a.verbrauch_kwh_jahr ?? null, strompreis_ct: a.strompreis_ct ?? null },
+    google: g
+      ? {
+          module: g.max_array_panels_count ?? null,
+          flaeche_m2: g.max_array_area_m2 ?? null,
+          ertrag_kwh: g.annual_energy_kwh ?? null,
+          sonnenstunden: g.sunshine_hours ?? null,
+          modul_watt: g.panel_capacity_watts ?? null,
+        }
+      : null,
+  };
+}
