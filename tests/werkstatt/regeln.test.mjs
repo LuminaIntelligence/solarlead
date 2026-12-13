@@ -91,3 +91,48 @@ test("Auftragsnummer", () => {
   assert.equal(auftragsNummer(12), "SL-0012");
   assert.equal(auftragsNummer(12345), "SL-12345");
 });
+
+import { kontakteAuswaehlen, websiteKurz, auftragFuerWerkstatt, MAX_KONTAKTE } from "../../src/lib/werkstatt/regeln.ts";
+
+test("Kontakte: höchstens drei, nur Name und Rolle, Geschäftsführung zuerst", () => {
+  const roh = [
+    { name: "Anna Lager", title: "Lagerleitung", seniority: "manager", email: "a@x.de", phone: "123" },
+    { name: "Bernd Chef", title: "Geschäftsführer", seniority: null, email: "b@x.de" },
+    { name: "Clara Vertrieb", title: "Vertrieb", seniority: "senior" },
+    { name: "Dora Prokura", title: "Prokuristin", seniority: "director" },
+    { name: "  ", title: "leer" },
+    { name: "Bernd Chef", title: "doppelt" },
+  ];
+  const k = kontakteAuswaehlen(roh);
+  assert.equal(k.length, MAX_KONTAKTE);
+  assert.deepEqual(k[0], { name: "Bernd Chef", rolle: "Geschäftsführer" });
+  assert.equal(k[1].name, "Dora Prokura");
+  for (const x of k) assert.deepEqual(Object.keys(x).sort(), ["name", "rolle"]);
+  assert.equal(kontakteAuswaehlen([{ name: "X Y", title: "Einkauf", is_primary: true }, { name: "Inhaber Z", title: "Inhaber" }])[0].name, "X Y");
+  assert.deepEqual(kontakteAuswaehlen(null), []);
+  assert.equal(kontakteAuswaehlen([{ name: "<b>Max</b> Muster", title: null }])[0].name, "b Max /b Muster");
+});
+
+test("Website: nur der Rechnername", () => {
+  assert.equal(websiteKurz("https://www.baeckerei-beispiel.de/filialen?x=1"), "baeckerei-beispiel.de");
+  assert.equal(websiteKurz("baeckerei.de"), "baeckerei.de");
+  assert.equal(websiteKurz("javascript:alert(1)"), null);
+  assert.equal(websiteKurz(""), null);
+  assert.equal(websiteKurz(null), null);
+});
+
+test("Auftrag für die Werkstatt: Firma und Kontakte, keine E-Mail", () => {
+  const a = auftragFuerWerkstatt(
+    { id: "11111111-1111-1111-1111-111111111111", nr: 1, lead_id: "l", art: "studie", status: "neu", angefordert_am: "2026-12-13", verbrauch_kwh_jahr: null, strompreis_ct: null },
+    { company_name: "Bäckerei Beispiel GmbH", website: "http://beispiel.de", city: "Erfurt", category: "food_production", latitude: 50, longitude: 11 },
+    null,
+    [{ name: "Max Muster", title: "Geschäftsführer", email: "m@x.de", phone: "1" }],
+  );
+  assert.equal(a.nummer, "SL-0001");
+  assert.equal(a.firma, "Bäckerei Beispiel GmbH");
+  assert.equal(a.website, "beispiel.de");
+  assert.deepEqual(a.kontakte, [{ name: "Max Muster", rolle: "Geschäftsführer" }]);
+  const json = JSON.stringify(a);
+  assert.ok(!json.includes("m@x.de") && !json.includes("email") && !json.includes("phone"));
+  assert.equal(a.google, null);
+});
